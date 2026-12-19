@@ -1,0 +1,53 @@
+# Roadmap
+
+Milestones are goals, not claims of existing functionality.
+
+## M0 — Repository foundation
+- [x] Rust workspace
+- [x] Core crate and basic unit tests
+- [x] CI for formatting, linting, and tests
+- [ ] Establish project license and contribution policy
+
+## M1 — CPU research and execution
+- [ ] Document Xenon / PowerPC architectural references
+- [ ] Define instruction representation and decoder tests
+- [ ] Implement a small, independently tested integer instruction subset
+- [ ] Add exceptions, branches, and condition-register semantics
+- [ ] Validate against trusted public test vectors
+
+## M2 — Machine and memory
+- [ ] Guest address-space abstraction
+- [ ] Region mapping and access permissions
+- [ ] MMIO device interface
+- [ ] Interrupt and timing model
+- [ ] Deterministic machine tests
+
+## M3 — Console devices
+- [ ] Controller input abstraction
+- [ ] Virtual storage container format
+- [ ] USB and optical-media device models
+- [ ] Audio and network device interfaces
+
+## M4 — Graphics
+- [ ] Xenos research and command model
+- [ ] GPU memory and synchronization model
+- [ ] Shader translation / execution research
+- [ ] Host graphics backend
+
+## M5 — System software
+- [ ] Boot and privilege boundary research
+- [ ] Executable/container format parsing
+- [ ] Kernel and system-call compatibility layer
+- [ ] User-provided system data workflow
+
+## M6 — Frontend and compatibility
+- [ ] Debugger and trace viewer
+- [ ] Virtual console configuration
+- [ ] Dashboard boot investigation
+- [ ] Homebrew and game compatibility tests
+
+## Non-goals for early milestones
+- No fake claim of full-system emulation.
+- No dashboard-only mockup presented as an emulator.
+- No firmware/game downloads or redistribution.
+- No access to or modification of a user's physical Xbox HDD/NAND.
