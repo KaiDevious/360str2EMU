@@ -35,10 +35,10 @@ pub enum Instruction {
     AddImmediate { rt: u8, ra: u8, immediate: i16 },
     /// addis RT, RA, SIMM (immediate shifted left by 16).
     AddImmediateShifted { rt: u8, ra: u8, immediate: i16 },
-    /// add RT, RA, RB (record and overflow forms are not yet supported).
-    Add { rt: u8, ra: u8, rb: u8 },
-    /// or RA, RS, RB (record form is not yet supported).
-    Or { ra: u8, rs: u8, rb: u8 },
+    /// add RT, RA, RB (OE=0; Rc controls CR0 recording).
+    Add { rt: u8, ra: u8, rb: u8, record: bool },
+    /// or RA, RS, RB (Rc controls CR0 recording).
+    Or { ra: u8, rs: u8, rb: u8, record: bool },
     /// ori RA, RS, UIMM
     OrImmediate { ra: u8, rs: u8, immediate: u16 },
     /// Unconditional branch.
@@ -108,13 +108,30 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
             let rb = ((word >> 11) & 0x1f) as u8;
             let record = word & 1 != 0;
             match extended_opcode {
-                266 if !record => Ok(Instruction::Add { rt, ra, rb }),
-                444 if !record => Ok(Instruction::Or { ra, rs: rt, rb }),
+                266 => Ok(Instruction::Add { rt, ra, rb, record }),
+                444 => Ok(Instruction::Or { ra, rs: rt, rb, record }),
                 other => Err(DecodeError::UnsupportedExtendedOpcode(other)),
             }
         }
         other => Err(DecodeError::UnsupportedOpcode(other)),
     }
+}
+
+/// Update CR0 from a 64-bit result and the XER summary-overflow flag.
+fn update_cr0(cpu: &mut CpuState, result: u64) {
+    const CR0_LT: u32 = 1 << 31;
+    const CR0_GT: u32 = 1 << 30;
+    const CR0_EQ: u32 = 1 << 29;
+    const XER_SO: u32 = 1 << 31;
+
+    let relation = if (result as i64) < 0 {
+        CR0_LT
+    } else if result == 0 {
+        CR0_EQ
+    } else {
+        CR0_GT
+    };
+    cpu.cr = (cpu.cr & 0x0fff_ffff) | relation | ((cpu.xer & XER_SO) >> 3);
 }
 
 /// Execute one supported decoded instruction and update the instruction address.
@@ -135,12 +152,20 @@ pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
             cpu.gpr[rt as usize] = base.wrapping_add(value);
             cpu.pc = next_pc;
         }
-        Instruction::Add { rt, ra, rb } => {
-            cpu.gpr[rt as usize] = cpu.gpr[ra as usize].wrapping_add(cpu.gpr[rb as usize]);
+        Instruction::Add { rt, ra, rb, record } => {
+            let result = cpu.gpr[ra as usize].wrapping_add(cpu.gpr[rb as usize]);
+            cpu.gpr[rt as usize] = result;
+            if record {
+                update_cr0(cpu, result);
+            }
             cpu.pc = next_pc;
         }
-        Instruction::Or { ra, rs, rb } => {
-            cpu.gpr[ra as usize] = cpu.gpr[rs as usize] | cpu.gpr[rb as usize];
+        Instruction::Or { ra, rs, rb, record } => {
+            let result = cpu.gpr[rs as usize] | cpu.gpr[rb as usize];
+            cpu.gpr[ra as usize] = result;
+            if record {
+                update_cr0(cpu, result);
+            }
             cpu.pc = next_pc;
         }
         Instruction::OrImmediate { ra, rs, immediate } => {
@@ -383,7 +408,8 @@ mod tests {
             Ok(Instruction::Add {
                 rt: 3,
                 ra: 4,
-                rb: 5
+                rb: 5,
+                record: false
             })
         );
         assert_eq!(
@@ -391,18 +417,48 @@ mod tests {
             Ok(Instruction::Or {
                 ra: 7,
                 rs: 6,
-                rb: 8
+                rb: 8,
+                record: false
             })
         );
     }
 
     #[test]
-    fn rejects_record_form_until_condition_register_semantics_exist() {
+    fn decodes_record_forms_of_add_and_or() {
         let add_record = (31_u32 << 26) | (3 << 21) | (4 << 16) | (5 << 11) | (266 << 1) | 1;
+        let or_record = (31_u32 << 26) | (6 << 21) | (7 << 16) | (8 << 11) | (444 << 1) | 1;
         assert_eq!(
             decode_instruction(add_record),
-            Err(DecodeError::UnsupportedExtendedOpcode(266))
+            Ok(Instruction::Add { rt: 3, ra: 4, rb: 5, record: true })
         );
+        assert_eq!(
+            decode_instruction(or_record),
+            Ok(Instruction::Or { ra: 7, rs: 6, rb: 8, record: true })
+        );
+    }
+
+    #[test]
+    fn record_form_updates_cr0_for_negative_zero_positive_and_summary_overflow() {
+        let mut cpu = CpuState { xer: 0, ..CpuState::default() };
+        update_cr0(&mut cpu, (-1_i64) as u64);
+        assert_eq!(cpu.cr >> 28, 0b1000);
+        update_cr0(&mut cpu, 0);
+        assert_eq!(cpu.cr >> 28, 0b0010);
+        update_cr0(&mut cpu, 1);
+        assert_eq!(cpu.cr >> 28, 0b0100);
+        cpu.xer = 1 << 31;
+        update_cr0(&mut cpu, 1);
+        assert_eq!(cpu.cr >> 28, 0b0101);
+    }
+
+    #[test]
+    fn add_record_form_updates_cr0_and_preserves_other_cr_fields() {
+        let mut cpu = CpuState { cr: 0x0123_4567, ..CpuState::default() };
+        cpu.gpr[4] = u64::MAX;
+        cpu.gpr[5] = 1;
+        execute_instruction(&mut cpu, Instruction::Add { rt: 3, ra: 4, rb: 5, record: true });
+        assert_eq!(cpu.gpr[3], 0);
+        assert_eq!(cpu.cr, 0x2123_4567);
     }
 
     #[test]
@@ -428,6 +484,7 @@ mod tests {
                 rt: 9,
                 ra: 3,
                 rb: 5,
+                record: false,
             },
         );
         assert_eq!(cpu.gpr[9], 0x21022);
@@ -437,6 +494,7 @@ mod tests {
                 ra: 10,
                 rs: 3,
                 rb: 5,
+                record: false,
             },
         );
         assert_eq!(cpu.gpr[10], 0x21022);
