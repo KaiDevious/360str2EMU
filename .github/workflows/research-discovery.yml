@@ -6,7 +6,7 @@ on:
     - cron: "17 8 * * 1"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   discover:
@@ -22,7 +22,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python tools/research_xbox360.py
-      - name: Upload research index
+      - name: Publish browser-readable report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/research/INDEX.md
+          if git diff --cached --quiet; then
+            echo "Research report has no changes."
+          else
+            git commit -m "Update automated Xbox 360 research index"
+            git push
+          fi
+      - name: Upload research data
         uses: actions/upload-artifact@v4
         with:
           name: xbox360-research-index
