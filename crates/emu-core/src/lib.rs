@@ -66,7 +66,7 @@ pub enum DecodeError {
 
 /// Decode one big-endian-decoded 32-bit PowerPC instruction word.
 ///
-/// Supported primary opcodes: addi (14), addis (15), b (18), ori (24), and selected opcode-31 forms.
+/// Supported primary opcodes: addi (14), addis (15), bc (16), b (18), ori (24), and selected opcode-31 forms.
 pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
     let opcode = (word >> 26) as u8;
     match opcode {
@@ -92,7 +92,7 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
         16 => Ok(Instruction::ConditionalBranch {
             bo: ((word >> 21) & 0x1f) as u8,
             bi: ((word >> 16) & 0x1f) as u8,
-            displacement: (((word & 0x0000_fffc) as u16) as i16) >> 0,
+            displacement: (word & 0x0000_fffc) as u16 as i16,
             absolute: word & 0b10 != 0,
             link: word & 1 != 0,
         }),
