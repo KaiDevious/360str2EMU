@@ -58,6 +58,14 @@ pub enum Instruction {
     },
     /// ori RA, RS, UIMM
     OrImmediate { ra: u8, rs: u8, immediate: u16 },
+    /// xori RA, RS, UIMM
+    XorImmediate { ra: u8, rs: u8, immediate: u16 },
+    /// xoris RA, RS, UIMM
+    XorImmediateShifted { ra: u8, rs: u8, immediate: u16 },
+    /// andi. RA, RS, UIMM (always records CR0).
+    AndImmediateRecord { ra: u8, rs: u8, immediate: u16 },
+    /// andis. RA, RS, UIMM (always records CR0).
+    AndImmediateShiftedRecord { ra: u8, rs: u8, immediate: u16 },
     /// Unconditional branch.
     Branch {
         displacement: i32,
@@ -114,6 +122,26 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
             link: word & 1 != 0,
         }),
         24 => Ok(Instruction::OrImmediate {
+            ra: ((word >> 16) & 0x1f) as u8,
+            rs: ((word >> 21) & 0x1f) as u8,
+            immediate: word as u16,
+        }),
+        26 => Ok(Instruction::XorImmediate {
+            ra: ((word >> 16) & 0x1f) as u8,
+            rs: ((word >> 21) & 0x1f) as u8,
+            immediate: word as u16,
+        }),
+        27 => Ok(Instruction::XorImmediateShifted {
+            ra: ((word >> 16) & 0x1f) as u8,
+            rs: ((word >> 21) & 0x1f) as u8,
+            immediate: word as u16,
+        }),
+        28 => Ok(Instruction::AndImmediateRecord {
+            ra: ((word >> 16) & 0x1f) as u8,
+            rs: ((word >> 21) & 0x1f) as u8,
+            immediate: word as u16,
+        }),
+        29 => Ok(Instruction::AndImmediateShiftedRecord {
             ra: ((word >> 16) & 0x1f) as u8,
             rs: ((word >> 21) & 0x1f) as u8,
             immediate: word as u16,
@@ -201,6 +229,26 @@ pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
         }
         Instruction::OrImmediate { ra, rs, immediate } => {
             cpu.gpr[ra as usize] = cpu.gpr[rs as usize] | immediate as u64;
+            cpu.pc = next_pc;
+        }
+        Instruction::XorImmediate { ra, rs, immediate } => {
+            cpu.gpr[ra as usize] = cpu.gpr[rs as usize] ^ immediate as u64;
+            cpu.pc = next_pc;
+        }
+        Instruction::XorImmediateShifted { ra, rs, immediate } => {
+            cpu.gpr[ra as usize] = cpu.gpr[rs as usize] ^ ((immediate as u64) << 16);
+            cpu.pc = next_pc;
+        }
+        Instruction::AndImmediateRecord { ra, rs, immediate } => {
+            let result = cpu.gpr[rs as usize] & immediate as u64;
+            cpu.gpr[ra as usize] = result;
+            update_cr0(cpu, result);
+            cpu.pc = next_pc;
+        }
+        Instruction::AndImmediateShiftedRecord { ra, rs, immediate } => {
+            let result = cpu.gpr[rs as usize] & ((immediate as u64) << 16);
+            cpu.gpr[ra as usize] = result;
+            update_cr0(cpu, result);
             cpu.pc = next_pc;
         }
         Instruction::Branch {
@@ -672,6 +720,39 @@ mod tests {
                 immediate: -1
             })
         );
+    }
+
+    #[test]
+    fn decodes_logical_immediate_instruction_family() {
+        let cases = [
+            ((26_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::XorImmediate { ra: 4, rs: 3, immediate: 0x1234 }),
+            ((27_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::XorImmediateShifted { ra: 4, rs: 3, immediate: 0x1234 }),
+            ((28_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::AndImmediateRecord { ra: 4, rs: 3, immediate: 0x1234 }),
+            ((29_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::AndImmediateShiftedRecord { ra: 4, rs: 3, immediate: 0x1234 }),
+        ];
+        for (word, expected) in cases {
+            assert_eq!(decode_instruction(word), Ok(expected));
+        }
+    }
+
+    #[test]
+    fn executes_logical_immediate_operations_and_records_cr0_for_andi() {
+        let mut cpu = CpuState {
+            pc: 0x6000,
+            ..CpuState::default()
+        };
+        cpu.gpr[3] = 0x1234_5678;
+        execute_instruction(&mut cpu, Instruction::XorImmediate { ra: 4, rs: 3, immediate: 0xffff });
+        assert_eq!(cpu.gpr[4], 0x1234_a987);
+        execute_instruction(&mut cpu, Instruction::XorImmediateShifted { ra: 5, rs: 3, immediate: 0x00ff });
+        assert_eq!(cpu.gpr[5], 0x12cb_5678);
+        execute_instruction(&mut cpu, Instruction::AndImmediateRecord { ra: 6, rs: 3, immediate: 0x0078 });
+        assert_eq!(cpu.gpr[6], 0x78);
+        assert_eq!(cpu.cr >> 28, 0b0100);
+        execute_instruction(&mut cpu, Instruction::AndImmediateShiftedRecord { ra: 7, rs: 3, immediate: 0x1234 });
+        assert_eq!(cpu.gpr[7], 0x1234_0000);
+        assert_eq!(cpu.cr >> 28, 0b0100);
+        assert_eq!(cpu.pc, 0x6010);
     }
 
     #[test]
