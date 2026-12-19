@@ -725,10 +725,38 @@ mod tests {
     #[test]
     fn decodes_logical_immediate_instruction_family() {
         let cases = [
-            ((26_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::XorImmediate { ra: 4, rs: 3, immediate: 0x1234 }),
-            ((27_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::XorImmediateShifted { ra: 4, rs: 3, immediate: 0x1234 }),
-            ((28_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::AndImmediateRecord { ra: 4, rs: 3, immediate: 0x1234 }),
-            ((29_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234, Instruction::AndImmediateShiftedRecord { ra: 4, rs: 3, immediate: 0x1234 }),
+            (
+                (26_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234,
+                Instruction::XorImmediate {
+                    ra: 4,
+                    rs: 3,
+                    immediate: 0x1234,
+                },
+            ),
+            (
+                (27_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234,
+                Instruction::XorImmediateShifted {
+                    ra: 4,
+                    rs: 3,
+                    immediate: 0x1234,
+                },
+            ),
+            (
+                (28_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234,
+                Instruction::AndImmediateRecord {
+                    ra: 4,
+                    rs: 3,
+                    immediate: 0x1234,
+                },
+            ),
+            (
+                (29_u32 << 26) | (3 << 21) | (4 << 16) | 0x1234,
+                Instruction::AndImmediateShiftedRecord {
+                    ra: 4,
+                    rs: 3,
+                    immediate: 0x1234,
+                },
+            ),
         ];
         for (word, expected) in cases {
             assert_eq!(decode_instruction(word), Ok(expected));
@@ -742,14 +770,42 @@ mod tests {
             ..CpuState::default()
         };
         cpu.gpr[3] = 0x1234_5678;
-        execute_instruction(&mut cpu, Instruction::XorImmediate { ra: 4, rs: 3, immediate: 0xffff });
+        execute_instruction(
+            &mut cpu,
+            Instruction::XorImmediate {
+                ra: 4,
+                rs: 3,
+                immediate: 0xffff,
+            },
+        );
         assert_eq!(cpu.gpr[4], 0x1234_a987);
-        execute_instruction(&mut cpu, Instruction::XorImmediateShifted { ra: 5, rs: 3, immediate: 0x00ff });
+        execute_instruction(
+            &mut cpu,
+            Instruction::XorImmediateShifted {
+                ra: 5,
+                rs: 3,
+                immediate: 0x00ff,
+            },
+        );
         assert_eq!(cpu.gpr[5], 0x12cb_5678);
-        execute_instruction(&mut cpu, Instruction::AndImmediateRecord { ra: 6, rs: 3, immediate: 0x0078 });
+        execute_instruction(
+            &mut cpu,
+            Instruction::AndImmediateRecord {
+                ra: 6,
+                rs: 3,
+                immediate: 0x0078,
+            },
+        );
         assert_eq!(cpu.gpr[6], 0x78);
         assert_eq!(cpu.cr >> 28, 0b0100);
-        execute_instruction(&mut cpu, Instruction::AndImmediateShiftedRecord { ra: 7, rs: 3, immediate: 0x1234 });
+        execute_instruction(
+            &mut cpu,
+            Instruction::AndImmediateShiftedRecord {
+                ra: 7,
+                rs: 3,
+                immediate: 0x1234,
+            },
+        );
         assert_eq!(cpu.gpr[7], 0x1234_0000);
         assert_eq!(cpu.cr >> 28, 0b0100);
         assert_eq!(cpu.pc, 0x6010);
