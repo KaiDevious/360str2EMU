@@ -21,7 +21,7 @@ This repository starts with a small, testable Rust foundation. It is **not yet a
 |---|---|
 | Rust workspace and CI | Initial foundation |
 | CPU state model | Initial scaffold |
-| PowerPC instruction decoder/interpreter | Not implemented |
+| PowerPC instruction decoder/interpreter | Initial subset implemented |
 | Memory bus and MMIO | Not implemented |
 | Xenon-specific behavior | Research / not implemented |
 | Xenos GPU | Not implemented |
@@ -50,3 +50,8 @@ Xenia is an existing Xbox 360 emulator and a useful reference for research and c
 ## License
 
 No license has been selected yet. Until one is added, normal copyright applies; do not assume the code is open for reuse.
+
+
+### First CPU milestone
+
+The core currently decodes and interprets a small instruction subset: `addi`, `ori`, and unconditional `b` (including AA/LK fields). This is only an initial PowerPC-family subset. It is not yet a complete Xenon CPU, and does not implement exceptions, privileged behavior, floating-point execution, vector instructions, threads, or cycle timing.
