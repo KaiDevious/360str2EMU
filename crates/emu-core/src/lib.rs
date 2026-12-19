@@ -27,6 +27,84 @@ pub struct CpuState {
 }
 
 
+
+/// Instructions currently understood by the early interpreter.
+///
+/// This is a deliberately small PowerPC-family subset, not full Xenon ISA support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Instruction {
+    /// addi RT, RA, SIMM
+    AddImmediate { rt: u8, ra: u8, immediate: i16 },
+    /// ori RA, RS, UIMM
+    OrImmediate { ra: u8, rs: u8, immediate: u16 },
+    /// Unconditional branch.
+    Branch { displacement: i32, absolute: bool, link: bool },
+}
+
+/// An instruction word could not be decoded by the implemented subset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecodeError {
+    UnsupportedOpcode(u8),
+}
+
+/// Decode one big-endian-decoded 32-bit PowerPC instruction word.
+///
+/// Supported primary opcodes: addi (14), b (18), and ori (24).
+pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
+    let opcode = (word >> 26) as u8;
+    match opcode {
+        14 => Ok(Instruction::AddImmediate {
+            rt: ((word >> 21) & 0x1f) as u8,
+            ra: ((word >> 16) & 0x1f) as u8,
+            immediate: word as u16 as i16,
+        }),
+        18 => {
+            let encoded = (word & 0x03ff_fffc) as i32;
+            let displacement = (encoded << 6) >> 6;
+            Ok(Instruction::Branch {
+                displacement,
+                absolute: word & 0b10 != 0,
+                link: word & 1 != 0,
+            })
+        }
+        24 => Ok(Instruction::OrImmediate {
+            ra: ((word >> 16) & 0x1f) as u8,
+            rs: ((word >> 21) & 0x1f) as u8,
+            immediate: word as u16,
+        }),
+        other => Err(DecodeError::UnsupportedOpcode(other)),
+    }
+}
+
+/// Execute one supported decoded instruction and update the instruction address.
+///
+/// Unsupported instructions are rejected during decoding. This function does not
+/// implement Xenon exceptions, privilege checks, or cycle timing.
+pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
+    let next_pc = cpu.pc.wrapping_add(4);
+    match instruction {
+        Instruction::AddImmediate { rt, ra, immediate } => {
+            let base = if ra == 0 { 0 } else { cpu.gpr[ra as usize] };
+            cpu.gpr[rt as usize] = base.wrapping_add(immediate as i64 as u64);
+            cpu.pc = next_pc;
+        }
+        Instruction::OrImmediate { ra, rs, immediate } => {
+            cpu.gpr[ra as usize] = cpu.gpr[rs as usize] | immediate as u64;
+            cpu.pc = next_pc;
+        }
+        Instruction::Branch { displacement, absolute, link } => {
+            if link {
+                cpu.lr = next_pc;
+            }
+            cpu.pc = if absolute {
+                displacement as i64 as u64
+            } else {
+                cpu.pc.wrapping_add(displacement as i64 as u64)
+            };
+        }
+    }
+}
+
 /// Errors returned by bounded memory access helpers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemoryError {
@@ -101,6 +179,76 @@ impl FlatMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn decodes_addi_with_signed_immediate() {
+        // addi r3, r4, -1
+        let word = (14_u32 << 26) | (3 << 21) | (4 << 16) | 0xffff;
+        assert_eq!(
+            decode_instruction(word),
+            Ok(Instruction::AddImmediate { rt: 3, ra: 4, immediate: -1 })
+        );
+    }
+
+    #[test]
+    fn decodes_ori_fields() {
+        // ori r5, r6, 0x1234
+        let word = (24_u32 << 26) | (6 << 21) | (5 << 16) | 0x1234;
+        assert_eq!(
+            decode_instruction(word),
+            Ok(Instruction::OrImmediate { ra: 5, rs: 6, immediate: 0x1234 })
+        );
+    }
+
+    #[test]
+    fn decodes_relative_branch_and_link() {
+        // bl +8
+        let word = (18_u32 << 26) | 8 | 1;
+        assert_eq!(
+            decode_instruction(word),
+            Ok(Instruction::Branch { displacement: 8, absolute: false, link: true })
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_primary_opcode() {
+        assert_eq!(decode_instruction(1 << 26), Err(DecodeError::UnsupportedOpcode(1)));
+    }
+
+    #[test]
+    fn executes_addi_with_zero_base_and_sign_extension() {
+        let mut cpu = CpuState { pc: 0x1000, ..CpuState::default() };
+        execute_instruction(
+            &mut cpu,
+            Instruction::AddImmediate { rt: 3, ra: 0, immediate: -1 },
+        );
+        assert_eq!(cpu.gpr[3], u64::MAX);
+        assert_eq!(cpu.pc, 0x1004);
+    }
+
+    #[test]
+    fn executes_ori() {
+        let mut cpu = CpuState { pc: 0x2000, ..CpuState::default() };
+        cpu.gpr[6] = 0x1000;
+        execute_instruction(
+            &mut cpu,
+            Instruction::OrImmediate { ra: 5, rs: 6, immediate: 0x21 },
+        );
+        assert_eq!(cpu.gpr[5], 0x1021);
+        assert_eq!(cpu.pc, 0x2004);
+    }
+
+    #[test]
+    fn executes_branch_and_sets_link_register() {
+        let mut cpu = CpuState { pc: 0x3000, ..CpuState::default() };
+        execute_instruction(
+            &mut cpu,
+            Instruction::Branch { displacement: 0x20, absolute: false, link: true },
+        );
+        assert_eq!(cpu.pc, 0x3020);
+        assert_eq!(cpu.lr, 0x3004);
+    }
 
     #[test]
     fn cpu_state_starts_zeroed() {
