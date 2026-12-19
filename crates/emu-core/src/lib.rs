@@ -26,8 +26,6 @@ pub struct CpuState {
     pub msr: u64,
 }
 
-
-
 /// Instructions currently understood by the early interpreter.
 ///
 /// This is a deliberately small PowerPC-family subset, not full Xenon ISA support.
@@ -225,7 +223,6 @@ impl FlatMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn decodes_addis() {
