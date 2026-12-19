@@ -11,7 +11,7 @@ Milestones are goals, not claims of existing functionality.
 ## M1 — CPU research and execution
 - [ ] Document Xenon / PowerPC architectural references
 - [x] Define initial instruction representation and decoder tests
-- [x] Implement initial `addi`, `ori`, and unconditional `b` subset
+- [x] Implement initial `addi`, `addis`, `ori`, `add`, `or`, and unconditional `b` subset
 - [ ] Expand integer instruction coverage and validate against trusted test vectors
 - [ ] Add exceptions, branches, and condition-register semantics
 - [ ] Validate against trusted public test vectors
