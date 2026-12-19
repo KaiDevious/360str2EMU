@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/emu-core",
+]
+
+[workspace.package]
+edition = "2021"
+license = "UNLICENSED"
+repository = "https://github.com/KaiDevious/360str2EMU"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
