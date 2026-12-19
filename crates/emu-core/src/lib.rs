@@ -42,6 +42,13 @@ pub enum Instruction {
         rb: u8,
         record: bool,
     },
+    /// subf RT, RA, RB: RT = RB - RA (OE=0; Rc controls CR0 recording).
+    SubtractFrom {
+        rt: u8,
+        ra: u8,
+        rb: u8,
+        record: bool,
+    },
     /// or RA, RS, RB (Rc controls CR0 recording).
     Or {
         ra: u8,
@@ -118,6 +125,7 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
             let rb = ((word >> 11) & 0x1f) as u8;
             let record = word & 1 != 0;
             match extended_opcode {
+                40 => Ok(Instruction::SubtractFrom { rt, ra, rb, record }),
                 266 => Ok(Instruction::Add { rt, ra, rb, record }),
                 444 => Ok(Instruction::Or {
                     ra,
@@ -169,6 +177,14 @@ pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
         }
         Instruction::Add { rt, ra, rb, record } => {
             let result = cpu.gpr[ra as usize].wrapping_add(cpu.gpr[rb as usize]);
+            cpu.gpr[rt as usize] = result;
+            if record {
+                update_cr0(cpu, result);
+            }
+            cpu.pc = next_pc;
+        }
+        Instruction::SubtractFrom { rt, ra, rb, record } => {
+            let result = cpu.gpr[rb as usize].wrapping_sub(cpu.gpr[ra as usize]);
             cpu.gpr[rt as usize] = result;
             if record {
                 update_cr0(cpu, result);
@@ -436,6 +452,53 @@ mod tests {
                 record: false
             })
         );
+    }
+
+    #[test]
+    fn decodes_subf_and_record_form() {
+        let subf = (31_u32 << 26) | (3 << 21) | (4 << 16) | (5 << 11) | (40 << 1);
+        let subf_record = subf | 1;
+        assert_eq!(
+            decode_instruction(subf),
+            Ok(Instruction::SubtractFrom {
+                rt: 3,
+                ra: 4,
+                rb: 5,
+                record: false
+            })
+        );
+        assert_eq!(
+            decode_instruction(subf_record),
+            Ok(Instruction::SubtractFrom {
+                rt: 3,
+                ra: 4,
+                rb: 5,
+                record: true
+            })
+        );
+    }
+
+    #[test]
+    fn subf_calculates_rb_minus_ra_and_updates_cr0_when_recording() {
+        let mut cpu = CpuState {
+            pc: 0x5000,
+            cr: 0x0123_4567,
+            ..CpuState::default()
+        };
+        cpu.gpr[4] = 9;
+        cpu.gpr[5] = 4;
+        execute_instruction(
+            &mut cpu,
+            Instruction::SubtractFrom {
+                rt: 3,
+                ra: 4,
+                rb: 5,
+                record: true,
+            },
+        );
+        assert_eq!(cpu.gpr[3], (-5_i64) as u64);
+        assert_eq!(cpu.cr, 0x8123_4567);
+        assert_eq!(cpu.pc, 0x5004);
     }
 
     #[test]
