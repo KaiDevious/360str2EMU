@@ -35,6 +35,12 @@ pub struct CpuState {
 pub enum Instruction {
     /// addi RT, RA, SIMM
     AddImmediate { rt: u8, ra: u8, immediate: i16 },
+    /// addis RT, RA, SIMM (immediate shifted left by 16).
+    AddImmediateShifted { rt: u8, ra: u8, immediate: i16 },
+    /// add RT, RA, RB (record and overflow forms are not yet supported).
+    Add { rt: u8, ra: u8, rb: u8 },
+    /// or RA, RS, RB (record form is not yet supported).
+    Or { ra: u8, rs: u8, rb: u8 },
     /// ori RA, RS, UIMM
     OrImmediate { ra: u8, rs: u8, immediate: u16 },
     /// Unconditional branch.
@@ -49,6 +55,7 @@ pub enum Instruction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecodeError {
     UnsupportedOpcode(u8),
+    UnsupportedExtendedOpcode(u16),
 }
 
 /// Decode one big-endian-decoded 32-bit PowerPC instruction word.
@@ -58,6 +65,11 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
     let opcode = (word >> 26) as u8;
     match opcode {
         14 => Ok(Instruction::AddImmediate {
+            rt: ((word >> 21) & 0x1f) as u8,
+            ra: ((word >> 16) & 0x1f) as u8,
+            immediate: word as u16 as i16,
+        }),
+        15 => Ok(Instruction::AddImmediateShifted {
             rt: ((word >> 21) & 0x1f) as u8,
             ra: ((word >> 16) & 0x1f) as u8,
             immediate: word as u16 as i16,
@@ -76,6 +88,18 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
             rs: ((word >> 21) & 0x1f) as u8,
             immediate: word as u16,
         }),
+        31 => {
+            let extended_opcode = ((word >> 1) & 0x3ff) as u16;
+            let rt = ((word >> 21) & 0x1f) as u8;
+            let ra = ((word >> 16) & 0x1f) as u8;
+            let rb = ((word >> 11) & 0x1f) as u8;
+            let record = word & 1 != 0;
+            match extended_opcode {
+                266 if !record => Ok(Instruction::Add { rt, ra, rb }),
+                444 if !record => Ok(Instruction::Or { ra, rs: rt, rb }),
+                other => Err(DecodeError::UnsupportedExtendedOpcode(other)),
+            }
+        }
         other => Err(DecodeError::UnsupportedOpcode(other)),
     }
 }
@@ -90,6 +114,20 @@ pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
         Instruction::AddImmediate { rt, ra, immediate } => {
             let base = if ra == 0 { 0 } else { cpu.gpr[ra as usize] };
             cpu.gpr[rt as usize] = base.wrapping_add(immediate as i64 as u64);
+            cpu.pc = next_pc;
+        }
+        Instruction::AddImmediateShifted { rt, ra, immediate } => {
+            let base = if ra == 0 { 0 } else { cpu.gpr[ra as usize] };
+            let value = (immediate as i64 as u64).wrapping_shl(16);
+            cpu.gpr[rt as usize] = base.wrapping_add(value);
+            cpu.pc = next_pc;
+        }
+        Instruction::Add { rt, ra, rb } => {
+            cpu.gpr[rt as usize] = cpu.gpr[ra as usize].wrapping_add(cpu.gpr[rb as usize]);
+            cpu.pc = next_pc;
+        }
+        Instruction::Or { ra, rs, rb } => {
+            cpu.gpr[ra as usize] = cpu.gpr[rs as usize] | cpu.gpr[rb as usize];
             cpu.pc = next_pc;
         }
         Instruction::OrImmediate { ra, rs, immediate } => {
@@ -187,6 +225,60 @@ impl FlatMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn decodes_addis() {
+        let word = (15_u32 << 26) | (3 << 21) | (4 << 16) | 0xffff;
+        assert_eq!(
+            decode_instruction(word),
+            Ok(Instruction::AddImmediateShifted {
+                rt: 3,
+                ra: 4,
+                immediate: -1,
+            })
+        );
+    }
+
+    #[test]
+    fn decodes_add_and_or_extended_opcodes() {
+        let add = (31_u32 << 26) | (3 << 21) | (4 << 16) | (5 << 11) | (266 << 1);
+        let or = (31_u32 << 26) | (6 << 21) | (7 << 16) | (8 << 11) | (444 << 1);
+        assert_eq!(decode_instruction(add), Ok(Instruction::Add { rt: 3, ra: 4, rb: 5 }));
+        assert_eq!(decode_instruction(or), Ok(Instruction::Or { ra: 7, rs: 6, rb: 8 }));
+    }
+
+    #[test]
+    fn rejects_record_form_until_condition_register_semantics_exist() {
+        let add_record = (31_u32 << 26) | (3 << 21) | (4 << 16) | (5 << 11) | (266 << 1) | 1;
+        assert_eq!(
+            decode_instruction(add_record),
+            Err(DecodeError::UnsupportedExtendedOpcode(266))
+        );
+    }
+
+    #[test]
+    fn executes_addis_and_register_arithmetic() {
+        let mut cpu = CpuState {
+            pc: 0x4000,
+            ..CpuState::default()
+        };
+        cpu.gpr[4] = 0x1000;
+        execute_instruction(
+            &mut cpu,
+            Instruction::AddImmediateShifted {
+                rt: 3,
+                ra: 4,
+                immediate: 2,
+            },
+        );
+        assert_eq!(cpu.gpr[3], 0x21000);
+        cpu.gpr[5] = 0x22;
+        execute_instruction(&mut cpu, Instruction::Add { rt: 9, ra: 3, rb: 5 });
+        assert_eq!(cpu.gpr[9], 0x21022);
+        execute_instruction(&mut cpu, Instruction::Or { ra: 10, rs: 3, rb: 5 });
+        assert_eq!(cpu.gpr[10], 0x21022);
+    }
 
     #[test]
     fn decodes_addi_with_signed_immediate() {
