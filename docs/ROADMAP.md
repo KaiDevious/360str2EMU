@@ -17,8 +17,10 @@ Milestones are goals, not claims of existing functionality.
 - [ ] Validate against trusted public test vectors
 
 ## M2 — Machine and memory
+- [x] Research and implement documented 17559 image-page PTE slot geometry
 - [ ] Guest address-space abstraction
 - [ ] Region mapping and access permissions
+- [ ] Validate PTE entry layout and implement guest page translation
 - [ ] MMIO device interface
 - [ ] Interrupt and timing model
 - [ ] Deterministic machine tests
