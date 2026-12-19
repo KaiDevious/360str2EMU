@@ -24,7 +24,8 @@ Milestones are goals, not claims of existing functionality.
 - [ ] Deterministic machine tests
 
 ## M3 — Console devices
-- [ ] Controller input abstraction
+- [ ] Controller input abstraction (browser Gamepad API plus configurable fallback controls)
+- [ ] Provide a dedicated **Dash** action in controller mode; do not depend on the physical Guide button, which may be unavailable to Edge
 - [ ] Virtual storage container format
 - [ ] USB and optical-media device models
 - [ ] Audio and network device interfaces
@@ -44,6 +45,7 @@ Milestones are goals, not claims of existing functionality.
 ## M6 — Frontend and compatibility
 - [ ] Debugger and trace viewer
 - [ ] Virtual console configuration
+- [ ] Controller-mode Dash control opens the emulated Xbox 360 dashboard
 - [ ] Dashboard boot investigation
 - [ ] Homebrew and game compatibility tests
 
