@@ -6,7 +6,7 @@
 ///
 /// The exact Xenon execution model, exception behavior, register semantics,
 /// and thread state still need to be specified and validated.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CpuState {
     /// General-purpose registers.
     pub gpr: [u64; 32],
@@ -26,20 +26,6 @@ pub struct CpuState {
     pub msr: u64,
 }
 
-impl Default for CpuState {
-    fn default() -> Self {
-        Self {
-            gpr: [0; 32],
-            fpr: [0; 32],
-            pc: 0,
-            lr: 0,
-            ctr: 0,
-            cr: 0,
-            xer: 0,
-            msr: 0,
-        }
-    }
-}
 
 /// Errors returned by bounded memory access helpers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
