@@ -70,9 +70,12 @@ report = {
     "readmes_inspected": inspected,
 }
 os.makedirs("research-output", exist_ok=True)
+os.makedirs("docs/research", exist_ok=True)
 with open("research-output/xbox360-research-index.json", "w", encoding="utf-8") as f:
     json.dump(report, f, indent=2)
-with open("research-output/xbox360-research-index.md", "w", encoding="utf-8") as f:
+
+report_path = "docs/research/INDEX.md"
+with open(report_path, "w", encoding="utf-8") as f:
     f.write("# Xbox 360 public research index\n\n")
     f.write(f"Generated: {report['generated_utc']}\n\n")
     f.write("> Discovery and README inspection only. This workflow does not collect or redistribute console firmware, NAND images, game files, keys, or other copyrighted dumps.\n\n")
