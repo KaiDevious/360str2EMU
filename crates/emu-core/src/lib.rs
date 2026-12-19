@@ -36,9 +36,19 @@ pub enum Instruction {
     /// addis RT, RA, SIMM (immediate shifted left by 16).
     AddImmediateShifted { rt: u8, ra: u8, immediate: i16 },
     /// add RT, RA, RB (OE=0; Rc controls CR0 recording).
-    Add { rt: u8, ra: u8, rb: u8, record: bool },
+    Add {
+        rt: u8,
+        ra: u8,
+        rb: u8,
+        record: bool,
+    },
     /// or RA, RS, RB (Rc controls CR0 recording).
-    Or { ra: u8, rs: u8, rb: u8, record: bool },
+    Or {
+        ra: u8,
+        rs: u8,
+        rb: u8,
+        record: bool,
+    },
     /// ori RA, RS, UIMM
     OrImmediate { ra: u8, rs: u8, immediate: u16 },
     /// Unconditional branch.
@@ -109,7 +119,12 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
             let record = word & 1 != 0;
             match extended_opcode {
                 266 => Ok(Instruction::Add { rt, ra, rb, record }),
-                444 => Ok(Instruction::Or { ra, rs: rt, rb, record }),
+                444 => Ok(Instruction::Or {
+                    ra,
+                    rs: rt,
+                    rb,
+                    record,
+                }),
                 other => Err(DecodeError::UnsupportedExtendedOpcode(other)),
             }
         }
