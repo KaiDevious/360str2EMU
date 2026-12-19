@@ -305,7 +305,6 @@ mod tests {
         assert_eq!(cpu.gpr[10], 0x21022);
     }
 
-
     #[test]
     fn decodes_negative_relative_branch_displacement() {
         // b -4: LI is a signed, word-aligned 24-bit displacement.
