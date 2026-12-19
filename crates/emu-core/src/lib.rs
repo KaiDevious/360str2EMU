@@ -31,6 +31,8 @@ pub struct CpuState {
 /// This is a deliberately small PowerPC-family subset, not full Xenon ISA support.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Instruction {
+    /// mulli RT, RA, SIMM (low 64 bits of the signed product).
+    MultiplyImmediate { rt: u8, ra: u8, immediate: i16 },
     /// addi RT, RA, SIMM
     AddImmediate { rt: u8, ra: u8, immediate: i16 },
     /// addis RT, RA, SIMM (immediate shifted left by 16).
@@ -95,6 +97,11 @@ pub enum DecodeError {
 pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
     let opcode = (word >> 26) as u8;
     match opcode {
+        7 => Ok(Instruction::MultiplyImmediate {
+            rt: ((word >> 21) & 0x1f) as u8,
+            ra: ((word >> 16) & 0x1f) as u8,
+            immediate: word as u16 as i16,
+        }),
         14 => Ok(Instruction::AddImmediate {
             rt: ((word >> 21) & 0x1f) as u8,
             ra: ((word >> 16) & 0x1f) as u8,
@@ -192,6 +199,11 @@ fn update_cr0(cpu: &mut CpuState, result: u64) {
 pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
     let next_pc = cpu.pc.wrapping_add(4);
     match instruction {
+        Instruction::MultiplyImmediate { rt, ra, immediate } => {
+            let operand = immediate as i64 as u64;
+            cpu.gpr[rt as usize] = cpu.gpr[ra as usize].wrapping_mul(operand);
+            cpu.pc = next_pc;
+        }
         Instruction::AddImmediate { rt, ra, immediate } => {
             let base = if ra == 0 { 0 } else { cpu.gpr[ra as usize] };
             cpu.gpr[rt as usize] = base.wrapping_add(immediate as i64 as u64);
@@ -944,4 +956,48 @@ mod tests {
             Err(MemoryError::OutOfBounds { .. })
         ));
     }
+
+    #[test]
+    fn decodes_mulli_with_signed_immediate() {
+        let word = (7_u32 << 26) | (3 << 21) | (4 << 16) | 0xffff;
+        assert_eq!(
+            decode_instruction(word),
+            Ok(Instruction::MultiplyImmediate {
+                rt: 3,
+                ra: 4,
+                immediate: -1,
+            })
+        );
+    }
+
+    #[test]
+    fn executes_mulli_with_signed_immediate_and_wrapping_result() {
+        let mut cpu = CpuState {
+            pc: 0x5000,
+            ..CpuState::default()
+        };
+        cpu.gpr[4] = 7;
+        execute_instruction(
+            &mut cpu,
+            Instruction::MultiplyImmediate {
+                rt: 3,
+                ra: 4,
+                immediate: -3,
+            },
+        );
+        assert_eq!(cpu.gpr[3], (-21_i64) as u64);
+        assert_eq!(cpu.pc, 0x5004);
+
+        cpu.gpr[4] = u64::MAX;
+        execute_instruction(
+            &mut cpu,
+            Instruction::MultiplyImmediate {
+                rt: 3,
+                ra: 4,
+                immediate: 2,
+            },
+        );
+        assert_eq!(cpu.gpr[3], u64::MAX - 1);
+    }
+
 }
