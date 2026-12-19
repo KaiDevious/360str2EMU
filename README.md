@@ -55,3 +55,13 @@ No license has been selected yet. Until one is added, normal copyright applies; 
 ### First CPU milestone
 
 The core currently decodes and interprets a small instruction subset: `addi`, `ori`, and unconditional `b` (including AA/LK fields). This is only an initial PowerPC-family subset. It is not yet a complete Xenon CPU, and does not implement exceptions, privileged behavior, floating-point execution, vector instructions, threads, or cycle timing.
+
+
+### Initial CPU execution milestone
+
+The core currently decodes and interprets a deliberately small PowerPC-family subset:
+`addi`, `addis`, `ori`, register `add`, register `or`, and unconditional `b`.
+Unsupported record/overflow variants are rejected rather than silently approximated.
+This is not a complete Xenon CPU implementation: exceptions, privileged behavior,
+condition-register semantics, floating-point/vector instructions, thread scheduling,
+and cycle timing remain unimplemented.
