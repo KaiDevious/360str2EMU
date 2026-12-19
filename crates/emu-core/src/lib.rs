@@ -38,7 +38,11 @@ pub enum Instruction {
     /// ori RA, RS, UIMM
     OrImmediate { ra: u8, rs: u8, immediate: u16 },
     /// Unconditional branch.
-    Branch { displacement: i32, absolute: bool, link: bool },
+    Branch {
+        displacement: i32,
+        absolute: bool,
+        link: bool,
+    },
 }
 
 /// An instruction word could not be decoded by the implemented subset.
@@ -92,7 +96,11 @@ pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
             cpu.gpr[ra as usize] = cpu.gpr[rs as usize] | immediate as u64;
             cpu.pc = next_pc;
         }
-        Instruction::Branch { displacement, absolute, link } => {
+        Instruction::Branch {
+            displacement,
+            absolute,
+            link,
+        } => {
             if link {
                 cpu.lr = next_pc;
             }
@@ -180,14 +188,17 @@ impl FlatMemory {
 mod tests {
     use super::*;
 
-
     #[test]
     fn decodes_addi_with_signed_immediate() {
         // addi r3, r4, -1
         let word = (14_u32 << 26) | (3 << 21) | (4 << 16) | 0xffff;
         assert_eq!(
             decode_instruction(word),
-            Ok(Instruction::AddImmediate { rt: 3, ra: 4, immediate: -1 })
+            Ok(Instruction::AddImmediate {
+                rt: 3,
+                ra: 4,
+                immediate: -1
+            })
         );
     }
 
@@ -197,7 +208,11 @@ mod tests {
         let word = (24_u32 << 26) | (6 << 21) | (5 << 16) | 0x1234;
         assert_eq!(
             decode_instruction(word),
-            Ok(Instruction::OrImmediate { ra: 5, rs: 6, immediate: 0x1234 })
+            Ok(Instruction::OrImmediate {
+                ra: 5,
+                rs: 6,
+                immediate: 0x1234
+            })
         );
     }
 
@@ -207,21 +222,35 @@ mod tests {
         let word = (18_u32 << 26) | 8 | 1;
         assert_eq!(
             decode_instruction(word),
-            Ok(Instruction::Branch { displacement: 8, absolute: false, link: true })
+            Ok(Instruction::Branch {
+                displacement: 8,
+                absolute: false,
+                link: true
+            })
         );
     }
 
     #[test]
     fn rejects_unknown_primary_opcode() {
-        assert_eq!(decode_instruction(1 << 26), Err(DecodeError::UnsupportedOpcode(1)));
+        assert_eq!(
+            decode_instruction(1 << 26),
+            Err(DecodeError::UnsupportedOpcode(1))
+        );
     }
 
     #[test]
     fn executes_addi_with_zero_base_and_sign_extension() {
-        let mut cpu = CpuState { pc: 0x1000, ..CpuState::default() };
+        let mut cpu = CpuState {
+            pc: 0x1000,
+            ..CpuState::default()
+        };
         execute_instruction(
             &mut cpu,
-            Instruction::AddImmediate { rt: 3, ra: 0, immediate: -1 },
+            Instruction::AddImmediate {
+                rt: 3,
+                ra: 0,
+                immediate: -1,
+            },
         );
         assert_eq!(cpu.gpr[3], u64::MAX);
         assert_eq!(cpu.pc, 0x1004);
@@ -229,11 +258,18 @@ mod tests {
 
     #[test]
     fn executes_ori() {
-        let mut cpu = CpuState { pc: 0x2000, ..CpuState::default() };
+        let mut cpu = CpuState {
+            pc: 0x2000,
+            ..CpuState::default()
+        };
         cpu.gpr[6] = 0x1000;
         execute_instruction(
             &mut cpu,
-            Instruction::OrImmediate { ra: 5, rs: 6, immediate: 0x21 },
+            Instruction::OrImmediate {
+                ra: 5,
+                rs: 6,
+                immediate: 0x21,
+            },
         );
         assert_eq!(cpu.gpr[5], 0x1021);
         assert_eq!(cpu.pc, 0x2004);
@@ -241,10 +277,17 @@ mod tests {
 
     #[test]
     fn executes_branch_and_sets_link_register() {
-        let mut cpu = CpuState { pc: 0x3000, ..CpuState::default() };
+        let mut cpu = CpuState {
+            pc: 0x3000,
+            ..CpuState::default()
+        };
         execute_instruction(
             &mut cpu,
-            Instruction::Branch { displacement: 0x20, absolute: false, link: true },
+            Instruction::Branch {
+                displacement: 0x20,
+                absolute: false,
+                link: true,
+            },
         );
         assert_eq!(cpu.pc, 0x3020);
         assert_eq!(cpu.lr, 0x3004);
