@@ -241,8 +241,22 @@ mod tests {
     fn decodes_add_and_or_extended_opcodes() {
         let add = (31_u32 << 26) | (3 << 21) | (4 << 16) | (5 << 11) | (266 << 1);
         let or = (31_u32 << 26) | (6 << 21) | (7 << 16) | (8 << 11) | (444 << 1);
-        assert_eq!(decode_instruction(add), Ok(Instruction::Add { rt: 3, ra: 4, rb: 5 }));
-        assert_eq!(decode_instruction(or), Ok(Instruction::Or { ra: 7, rs: 6, rb: 8 }));
+        assert_eq!(
+            decode_instruction(add),
+            Ok(Instruction::Add {
+                rt: 3,
+                ra: 4,
+                rb: 5
+            })
+        );
+        assert_eq!(
+            decode_instruction(or),
+            Ok(Instruction::Or {
+                ra: 7,
+                rs: 6,
+                rb: 8
+            })
+        );
     }
 
     #[test]
@@ -271,9 +285,23 @@ mod tests {
         );
         assert_eq!(cpu.gpr[3], 0x21000);
         cpu.gpr[5] = 0x22;
-        execute_instruction(&mut cpu, Instruction::Add { rt: 9, ra: 3, rb: 5 });
+        execute_instruction(
+            &mut cpu,
+            Instruction::Add {
+                rt: 9,
+                ra: 3,
+                rb: 5,
+            },
+        );
         assert_eq!(cpu.gpr[9], 0x21022);
-        execute_instruction(&mut cpu, Instruction::Or { ra: 10, rs: 3, rb: 5 });
+        execute_instruction(
+            &mut cpu,
+            Instruction::Or {
+                ra: 10,
+                rs: 3,
+                rb: 5,
+            },
+        );
         assert_eq!(cpu.gpr[10], 0x21022);
     }
 
