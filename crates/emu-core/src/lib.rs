@@ -47,6 +47,14 @@ pub enum Instruction {
         absolute: bool,
         link: bool,
     },
+    /// Conditional branch (bc), retaining the encoded BO and BI fields.
+    ConditionalBranch {
+        bo: u8,
+        bi: u8,
+        displacement: i16,
+        absolute: bool,
+        link: bool,
+    },
 }
 
 /// An instruction word could not be decoded by the implemented subset.
@@ -81,6 +89,13 @@ pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
                 link: word & 1 != 0,
             })
         }
+        16 => Ok(Instruction::ConditionalBranch {
+            bo: ((word >> 21) & 0x1f) as u8,
+            bi: ((word >> 16) & 0x1f) as u8,
+            displacement: (((word & 0x0000_fffc) as u16) as i16) >> 0,
+            absolute: word & 0b10 != 0,
+            link: word & 1 != 0,
+        }),
         24 => Ok(Instruction::OrImmediate {
             ra: ((word >> 16) & 0x1f) as u8,
             rs: ((word >> 21) & 0x1f) as u8,
@@ -145,6 +160,41 @@ pub fn execute_instruction(cpu: &mut CpuState, instruction: Instruction) {
             } else {
                 cpu.pc.wrapping_add(displacement as i64 as u64)
             };
+        }
+        Instruction::ConditionalBranch {
+            bo,
+            bi,
+            displacement,
+            absolute,
+            link,
+        } => {
+            // BO is encoded most-significant bit first: BO0 is bit 4.
+            let bo0 = bo & 0b1_0000 != 0;
+            let bo1 = bo & 0b0_1000 != 0;
+            let bo2 = bo & 0b0_0100 != 0;
+            let bo3 = bo & 0b0_0010 != 0;
+
+            let ctr_ok = if bo2 {
+                true
+            } else {
+                cpu.ctr = cpu.ctr.wrapping_sub(1);
+                (cpu.ctr != 0) != bo3
+            };
+            let cr_bit = (cpu.cr >> (31 - bi)) & 1 != 0;
+            let cond_ok = bo0 || (cr_bit == bo1);
+
+            if link {
+                cpu.lr = next_pc;
+            }
+            if ctr_ok && cond_ok {
+                cpu.pc = if absolute {
+                    displacement as i64 as u64
+                } else {
+                    cpu.pc.wrapping_add(displacement as i64 as u64)
+                };
+            } else {
+                cpu.pc = next_pc;
+            }
         }
     }
 }
@@ -223,6 +273,93 @@ impl FlatMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_conditional_branch_fields() {
+        // bc with BO=12 (ignore CTR, test CR[BI] == 1), BI=2, BD=+8.
+        let word = (16_u32 << 26) | (12 << 21) | (2 << 16) | 8;
+        assert_eq!(
+            decode_instruction(word),
+            Ok(Instruction::ConditionalBranch {
+                bo: 12,
+                bi: 2,
+                displacement: 8,
+                absolute: false,
+                link: false,
+            })
+        );
+    }
+
+    #[test]
+    fn conditional_branch_tests_condition_register_bit() {
+        let mut cpu = CpuState {
+            pc: 0x1000,
+            cr: 1 << 29, // CR bit index 2 is stored at bit 29.
+            ..CpuState::default()
+        };
+        execute_instruction(
+            &mut cpu,
+            Instruction::ConditionalBranch {
+                bo: 12, // Ignore CTR; branch if selected CR bit is set.
+                bi: 2,
+                displacement: 0x20,
+                absolute: false,
+                link: false,
+            },
+        );
+        assert_eq!(cpu.pc, 0x1020);
+
+        cpu.pc = 0x2000;
+        cpu.cr = 0;
+        execute_instruction(
+            &mut cpu,
+            Instruction::ConditionalBranch {
+                bo: 12,
+                bi: 2,
+                displacement: 0x20,
+                absolute: false,
+                link: false,
+            },
+        );
+        assert_eq!(cpu.pc, 0x2004);
+    }
+
+    #[test]
+    fn conditional_branch_decrements_ctr_and_can_link() {
+        let mut cpu = CpuState {
+            pc: 0x3000,
+            ctr: 2,
+            ..CpuState::default()
+        };
+        execute_instruction(
+            &mut cpu,
+            Instruction::ConditionalBranch {
+                bo: 16, // Ignore CR; decrement CTR and branch while nonzero.
+                bi: 0,
+                displacement: -4,
+                absolute: false,
+                link: true,
+            },
+        );
+        assert_eq!(cpu.ctr, 1);
+        assert_eq!(cpu.pc, 0x2ffc);
+        assert_eq!(cpu.lr, 0x3004);
+
+        cpu.pc = 0x4000;
+        cpu.ctr = 1;
+        execute_instruction(
+            &mut cpu,
+            Instruction::ConditionalBranch {
+                bo: 16,
+                bi: 0,
+                displacement: -4,
+                absolute: false,
+                link: false,
+            },
+        );
+        assert_eq!(cpu.ctr, 0);
+        assert_eq!(cpu.pc, 0x4004);
+    }
 
     #[test]
     fn decodes_addis() {
