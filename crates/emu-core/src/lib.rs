@@ -429,17 +429,30 @@ mod tests {
         let or_record = (31_u32 << 26) | (6 << 21) | (7 << 16) | (8 << 11) | (444 << 1) | 1;
         assert_eq!(
             decode_instruction(add_record),
-            Ok(Instruction::Add {\n                rt: 3,\n                ra: 4,\n                rb: 5,\n                record: true\n            })
+            Ok(Instruction::Add {
+                rt: 3,
+                ra: 4,
+                rb: 5,
+                record: true
+            })
         );
         assert_eq!(
             decode_instruction(or_record),
-            Ok(Instruction::Or {\n                ra: 7,\n                rs: 6,\n                rb: 8,\n                record: true\n            })
+            Ok(Instruction::Or {
+                ra: 7,
+                rs: 6,
+                rb: 8,
+                record: true
+            })
         );
     }
 
     #[test]
     fn record_form_updates_cr0_for_negative_zero_positive_and_summary_overflow() {
-        let mut cpu = CpuState {\n            xer: 0,\n            ..CpuState::default()\n        };
+        let mut cpu = CpuState {
+            xer: 0,
+            ..CpuState::default()
+        };
         update_cr0(&mut cpu, (-1_i64) as u64);
         assert_eq!(cpu.cr >> 28, 0b1000);
         update_cr0(&mut cpu, 0);
@@ -453,10 +466,21 @@ mod tests {
 
     #[test]
     fn add_record_form_updates_cr0_and_preserves_other_cr_fields() {
-        let mut cpu = CpuState {\n            cr: 0x0123_4567,\n            ..CpuState::default()\n        };
+        let mut cpu = CpuState {
+            cr: 0x0123_4567,
+            ..CpuState::default()
+        };
         cpu.gpr[4] = u64::MAX;
         cpu.gpr[5] = 1;
-        execute_instruction(\n            &mut cpu,\n            Instruction::Add {\n                rt: 3,\n                ra: 4,\n                rb: 5,\n                record: true,\n            },\n        );
+        execute_instruction(
+            &mut cpu,
+            Instruction::Add {
+                rt: 3,
+                ra: 4,
+                rb: 5,
+                record: true,
+            },
+        );
         assert_eq!(cpu.gpr[3], 0);
         assert_eq!(cpu.cr, 0x2123_4567);
     }
