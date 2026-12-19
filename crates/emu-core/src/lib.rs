@@ -1,4 +1,6 @@
 //! Foundational, host-independent types for 360str2EMU.
+
+pub mod hypervisor;
 //!
 //! This crate is scaffolding, not a functioning Xbox 360 emulator.
 
