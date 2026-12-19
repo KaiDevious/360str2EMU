@@ -58,7 +58,7 @@ pub enum DecodeError {
 
 /// Decode one big-endian-decoded 32-bit PowerPC instruction word.
 ///
-/// Supported primary opcodes: addi (14), b (18), and ori (24).
+/// Supported primary opcodes: addi (14), addis (15), b (18), ori (24), and selected opcode-31 forms.
 pub fn decode_instruction(word: u32) -> Result<Instruction, DecodeError> {
     let opcode = (word >> 26) as u8;
     match opcode {
@@ -303,6 +303,65 @@ mod tests {
             },
         );
         assert_eq!(cpu.gpr[10], 0x21022);
+    }
+
+
+    #[test]
+    fn decodes_negative_relative_branch_displacement() {
+        // b -4: LI is a signed, word-aligned 24-bit displacement.
+        let word = (18_u32 << 26) | 0x03ff_fffc;
+        assert_eq!(
+            decode_instruction(word),
+            Ok(Instruction::Branch {
+                displacement: -4,
+                absolute: false,
+                link: false,
+            })
+        );
+    }
+
+    #[test]
+    fn executes_absolute_branch_and_relative_branch_without_link() {
+        let mut cpu = CpuState {
+            pc: 0x8000,
+            ..CpuState::default()
+        };
+        execute_instruction(
+            &mut cpu,
+            Instruction::Branch {
+                displacement: 0x1234,
+                absolute: true,
+                link: false,
+            },
+        );
+        assert_eq!(cpu.pc, 0x1234);
+        assert_eq!(cpu.lr, 0);
+
+        cpu.pc = 0x9000;
+        execute_instruction(
+            &mut cpu,
+            Instruction::Branch {
+                displacement: -4,
+                absolute: false,
+                link: false,
+            },
+        );
+        assert_eq!(cpu.pc, 0x8ffc);
+        assert_eq!(cpu.lr, 0);
+    }
+
+    #[test]
+    fn addis_uses_zero_base_when_ra_is_zero_and_sign_extends() {
+        let mut cpu = CpuState::default();
+        execute_instruction(
+            &mut cpu,
+            Instruction::AddImmediateShifted {
+                rt: 7,
+                ra: 0,
+                immediate: -1,
+            },
+        );
+        assert_eq!(cpu.gpr[7], 0xffff_ffff_ffff_0000);
     }
 
     #[test]
