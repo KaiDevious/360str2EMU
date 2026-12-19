@@ -145,8 +145,8 @@ impl FlatMemory {
         let offset = address
             .checked_sub(self.base)
             .ok_or(MemoryError::OutOfBounds { address, length })?;
-        let start = usize::try_from(offset)
-            .map_err(|_| MemoryError::OutOfBounds { address, length })?;
+        let start =
+            usize::try_from(offset).map_err(|_| MemoryError::OutOfBounds { address, length })?;
         let end = start
             .checked_add(length)
             .ok_or(MemoryError::AddressOverflow)?;
